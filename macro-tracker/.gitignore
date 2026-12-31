@@ -1,0 +1,29 @@
+# Secrets and local settings
+.env
+.env.*
+.dev.vars
+.wrangler/
+
+# Personal data: never commit
+backups/
+data/
+exports/
+*.db
+*.db-*
+*.sqlite
+*.sql
+!migrations/*.sql
+# Schema files live in migrations/ and are the only SQL that belongs in the repo
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# macOS
+.DS_Store

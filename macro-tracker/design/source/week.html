@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#000000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #6A6A6A;outline-offset:2px}
+input::placeholder{color:#D8D8D8;opacity:1}
+.scroll::-webkit-scrollbar{display:none}
+.rise{transition:height .45s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){.rise{transition:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #000000; color: #C5C5C5; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 17px; line-height: 23px; font-variant-numeric: tabular-nums">
+<div class="scroll" style="position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none">
+<section style="position: relative; height: 584px; background: #000000">
+<h1 style="position: absolute; left: 16px; top: 54px; margin: 0; font-size: 17px; line-height: 22px; font-weight: 600">Average day, last 7 days</h1>
+<div style="position: absolute; left: 16px; top: 80px; display: flex; gap: 22px">
+<sc-for list="{{ tabs }}" as="tab" hint-placeholder-count="4"><button type="button" onClick="{{ tab.pick }}" aria-pressed="{{ tab.on }}" style="height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; color: {{ tab.color }}; text-decoration: {{ tab.line }}; text-decoration-thickness: 1px; text-underline-offset: 6px; cursor: pointer">{{ tab.name }}</button></sc-for>
+</div>
+<div style="position: absolute; left: 12px; top: 138px; font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: {{ avg.size }}; line-height: 153px; white-space: nowrap">{{ avg.value }}</div>
+<div style="position: absolute; left: 0; right: 0; top: 260px; height: 225px">
+<div style="position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 3px">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="7"><button type="button" onClick="{{ d.pick }}" aria-label="{{ d.label }}" style="position: relative; padding: 0; border: 0; background: none; cursor: pointer"><span class="rise" style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ d.height }}; background: {{ d.fill }}; overflow: hidden"><span style="position: absolute; left: 0; right: 0; top: 0; height: {{ d.est }}; background: repeating-linear-gradient(135deg, #000000 0 2px, transparent 2px 7px)"></span></span></button></sc-for>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: {{ band.bottom }}; height: {{ band.height }}; box-sizing: border-box; border-top: 1px solid #FFFFFF; border-bottom: 1px solid #FFFFFF; pointer-events: none"></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; top: 491px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 3px; text-align: center; font-size: 14px; line-height: 20px"><sc-for list="{{ days }}" as="d" hint-placeholder-count="7"><span style="color: {{ d.ink }}; font-weight: {{ d.weight }}">{{ d.day }}</span></sc-for></div>
+<div style="position: absolute; left: 16px; right: 16px; top: 525px; display: flex; flex-direction: column; font-size: 15px; line-height: 21px" aria-live="polite"><span>{{ note }}</span><span style="color: #A5A5A5">{{ prev }}</span></div>
+</section>
+<section style="background: #C5C5C5; color: #000000; padding: 26px 0 118px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px"><h2 style="margin: 0; font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 40px; line-height: 35px">WEIGHT</h2><span style="font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 40px; line-height: 35px">72.4<span style="font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 17px; font-weight: 500"> kg</span></span></div>
+<svg viewBox="0 0 390 84" width="390" height="84" role="img" aria-label="Weight trend over 28 days, from 72.8 to 72.4 kilograms" style="display: block; margin-top: 14px">
+<g fill="#6A6A6A"><circle cx="20" cy="20" r="2.500"/><circle cx="46" cy="33" r="2.500"/><circle cx="72" cy="13" r="2.500"/><circle cx="98" cy="39" r="2.500"/><circle cx="124" cy="24" r="2.500"/><circle cx="150" cy="48" r="2.500"/><circle cx="176" cy="31" r="2.500"/><circle cx="202" cy="55" r="2.500"/><circle cx="228" cy="37" r="2.500"/><circle cx="254" cy="64" r="2.500"/><circle cx="280" cy="44" r="2.500"/><circle cx="306" cy="69" r="2.500"/><circle cx="332" cy="51" r="2.500"/></g>
+<path d="M0 23 C40 24 80 25 120 31 S200 40 240 47 S320 57 366 61" fill="none" stroke="#000000" stroke-width="3"/>
+<circle cx="366" cy="61" r="7" fill="#D8A933" stroke="#000000" stroke-width="3"/>
+</svg>
+<p style="margin: 10px 16px 0">Down 0.4 kg in 28 days. You hold steady at about 2,050 calories a day.</p>
+</section>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 44px; background: #000000"></div>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 22px; display: flex; gap: 10px">
+<nav aria-label="Main" style="flex: 1; display: flex; height: 64px; box-sizing: border-box; padding: 4px; border-radius: 32px; background: linear-gradient(180deg, rgba(47,47,47,.58), rgba(16,16,16,.70)); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.12), inset -1px 0 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35)">
+<a href="Main.dc.html" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="3.500" width="15" height="15" rx="1.500"/><path fill="currentColor" d="M3.5 12.5h15V17a1.5 1.5 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 17Z"/></svg>Today</a>
+<a href="Week.dc.html" aria-current="page" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF; background: rgba(255,255,255,.17); box-shadow: inset 0 1px 0 rgba(255,255,255,.30)"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18v-7M9 18V5M14 18V8M19 18v-5"/></svg>Week</a>
+<a href="Nutrients.dc.html" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h16M3 11h9M3 16h13"/></svg>Nutrients</a>
+<span style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="7" width="17" height="8" rx="4" transform="rotate(-45 11 11)"/><path d="M8.200 8.200l5.600 5.600"/></svg>Meds</span>
+</nav>
+<a href="AddFood.dc.html" aria-label="Add food" style="flex: none; width: 64px; height: 64px; border-radius: 32px; display: flex; align-items: center; justify-content: center; color: #000000; background: rgba(232,190,78,.94); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.60), inset 0 -1px 0 rgba(255,255,255,.18), 0 10px 30px rgba(0,0,0,.35)"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4v14M4 11h14"/></svg></a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { metric: 'Calories', day: 6 };
+}
+renderVals() {
+const H = 225;
+const names = ['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'];
+const long = ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Today so far'];
+const data = {
+Calories: { v: [1880, 2140, 1790, 2390, 1920, 1850, 1270], e: [0, 400, 0, 1100, 0, 0, 480], min: 1800, max: 2000, top: 2600, prev: 1930, unit: '', size: '178px' },
+Protein: { v: [138, 121, 134, 96, 141, 132, 108], e: [0, 20, 0, 45, 0, 0, 30], min: 130, max: 140, top: 190, prev: 131, unit: ' g', size: '178px' },
+Carbs: { v: [182, 228, 171, 262, 190, 176, 92], e: [0, 45, 0, 130, 0, 0, 22], min: 170, max: 210, top: 290, prev: 188, unit: ' g', size: '178px' },
+Fat: { v: [56, 79, 52, 98, 58, 60, 53], e: [0, 20, 0, 50, 0, 0, 30], min: 50, max: 65, top: 110, prev: 62, unit: ' g', size: '178px' }
+};
+const m = data[this.state.metric];
+const px = (n) => Math.round((n / m.top) * H);
+const num = (n) => Math.round(n).toLocaleString('en-CA');
+const i = this.state.day;
+const done = m.v.slice(0, 6);
+return {
+tabs: Object.keys(data).map((name) => {
+const on = name === this.state.metric;
+return { name, on, color: on ? '#FFFFFF' : '#A5A5A5', line: on ? 'underline' : 'none', pick: () => this.setState({ metric: name }) };
+}),
+avg: { value: num(done.reduce((a, b) => a + b, 0) / done.length), size: m.size },
+band: { bottom: px(m.min) + 'px', height: px(m.max) - px(m.min) + 'px' },
+note: long[i] + ', ' + num(m.v[i]) + m.unit + (m.e[i] ? '. About ' + num(m.e[i]) + ' of it is estimated.' : ''),
+prev: 'The week before averaged ' + num(m.prev) + m.unit + '.',
+days: m.v.map((v, k) => ({
+day: names[k],
+label: long[k] + ', ' + num(v) + m.unit,
+height: px(v) + 'px',
+est: px(m.e[k]) + 'px',
+fill: k === 6 ? '#D8A933' : k === i ? '#8D8D8D' : '#6A6A6A',
+ink: k === i ? '#FFFFFF' : '#A5A5A5',
+weight: k === i ? 600 : 400,
+pick: () => this.setState({ day: k })
+}))
+};
+}
+}
+</script>
+</body>
+</html>

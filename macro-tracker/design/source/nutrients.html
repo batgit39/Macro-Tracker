@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nutrients</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#000000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #6A6A6A;outline-offset:2px}
+input::placeholder{color:#D8D8D8;opacity:1}
+.scroll::-webkit-scrollbar{display:none}
+.rise{transition:height .45s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){.rise{transition:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #000000; color: #C5C5C5; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 17px; line-height: 23px; font-variant-numeric: tabular-nums">
+<div class="scroll" style="position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none">
+<section style="background: #C5C5C5; color: #000000; padding: 54px 0 22px">
+<h1 style="margin: 0"><span style="display: block; padding: 0 16px; font-size: 17px; line-height: 22px; font-weight: 600">High this week</span><span style="display: block; margin: 26px 0 18px 13px; font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 126px; line-height: 108px; white-space: nowrap">SODIUM</span></h1>
+<p style="margin: 0 16px">2,710 mg a day. Try to stay under 2,300.</p>
+</section>
+<section style="background: #000000; padding: 0 0 118px">
+<div style="position: relative; height: 30px; background: #393939" role="img" aria-label="2,710 milligrams against a limit of 2,300">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: 299px; background: #6A6A6A"></div><div style="position: absolute; left: 299px; top: 0; bottom: 0; width: 53px; background: #D8A933"></div>
+</div>
+<p style="margin: 14px 16px 0; font-size: 15px; line-height: 21px">Most of it came from instant noodles, deli turkey and butter chicken.</p>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; padding: 30px 16px 12px"><h2 style="margin: 0; font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 40px; line-height: 35px; white-space: nowrap">THE REST</h2><span style="font-size: 14px; line-height: 18px; color: #A5A5A5; text-align: right">14-day average<br>White line is the target</span></div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<div style="display: grid; grid-template-columns: 104px minmax(0, 1fr) 76px; align-items: center; height: 46px; margin: 0 16px; border-top: 1px solid #2B2B2B"><span>{{ r.name }}</span><span style="position: relative; height: 6px; background: #393939"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ r.width }}; background: #C5C5C5"></span><span style="position: absolute; left: 75%; top: -7px; bottom: -7px; width: 2px; background: #FFFFFF; box-shadow: 0 0 0 1px #000000"></span></span><span style="text-align: right; font-size: 15px">{{ r.value }}</span></div>
+</sc-for>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 64px; margin: 0 16px; border-top: 1px solid #2B2B2B"><span style="display: flex; flex-direction: column"><span>Vitamin C</span><span style="font-size: 14px; line-height: 19px; color: #A5A5A5">Unknown for 37% of your calories</span></span><button type="button" style="color: inherit; font: inherit; background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px">Fill the gaps</button></div>
+</section>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 44px; background: #000000"></div>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 22px; display: flex; gap: 10px">
+<nav aria-label="Main" style="flex: 1; display: flex; height: 64px; box-sizing: border-box; padding: 4px; border-radius: 32px; background: linear-gradient(180deg, rgba(47,47,47,.58), rgba(16,16,16,.70)); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.12), inset -1px 0 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35)">
+<a href="Main.dc.html" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="3.500" width="15" height="15" rx="1.500"/><path fill="currentColor" d="M3.5 12.5h15V17a1.5 1.5 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 17Z"/></svg>Today</a>
+<a href="Week.dc.html" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18v-7M9 18V5M14 18V8M19 18v-5"/></svg>Week</a>
+<a href="Nutrients.dc.html" aria-current="page" style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF; background: rgba(255,255,255,.17); box-shadow: inset 0 1px 0 rgba(255,255,255,.30)"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h16M3 11h9M3 16h13"/></svg>Nutrients</a>
+<span style="flex: 1; height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: #FFFFFF"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="7" width="17" height="8" rx="4" transform="rotate(-45 11 11)"/><path d="M8.200 8.200l5.600 5.600"/></svg>Meds</span>
+</nav>
+<a href="AddFood.dc.html" aria-label="Add food" style="flex: none; width: 64px; height: 64px; border-radius: 32px; display: flex; align-items: center; justify-content: center; color: #000000; background: rgba(232,190,78,.94); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.60), inset 0 -1px 0 rgba(255,255,255,.18), 0 10px 30px rgba(0,0,0,.35)"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4v14M4 11h14"/></svg></a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+/* The target sits three quarters of the way along every bar. */
+const row = (name, amount, target, unit) => ({
+name,
+value: amount.toLocaleString('en-CA') + ' ' + unit,
+width: Math.min(100, Math.round((amount / target) * 75)) + '%'
+});
+return {
+rows: [
+row('Magnesium', 310, 420, 'mg'),
+row('Fibre', 29, 38, 'g'),
+row('Potassium', 2900, 3400, 'mg'),
+row('Zinc', 12, 11, 'mg'),
+row('Calcium', 1120, 1000, 'mg'),
+row('Iron', 9, 8, 'mg'),
+row('Vitamin D', 27, 15, '\u00b5g')
+]
+};
+}
+}
+</script>
+</body>
+</html>
