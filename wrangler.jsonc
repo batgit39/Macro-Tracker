@@ -8,8 +8,7 @@
 		{
 			"binding": "DB",
 			"database_name": "macro-tracker-spike",
-			// Placeholder until the live database is created.
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "783f4868-7492-4799-916a-663e3ae426f0",
 			"migrations_dir": "./migrations"
 		}
 	],
