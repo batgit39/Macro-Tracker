@@ -27,3 +27,8 @@ dist/
 
 # macOS
 .DS_Store
+
+# Packages that pywrangler copies in for the Worker bundle
+.venv-workers/
+python_modules/
+src/vendor/

@@ -1,0 +1,16 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "macro-tracker-spike",
+	"main": "src/entry.py",
+	"compatibility_date": "2026-09-07",
+	"compatibility_flags": ["python_workers", "python_workers_314"],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "macro-tracker-spike",
+			"database_id": "783f4868-7492-4799-916a-663e3ae426f0",
+			"migrations_dir": "./migrations"
+		}
+	],
+	"observability": { "enabled": true }
+}

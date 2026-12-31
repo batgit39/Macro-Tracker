@@ -13,13 +13,13 @@ This file is meant for a public repo, so it contains no personal targets, medica
 | Client | Web app added to the iPhone home screen. No native app. |
 | Look | Poster-style type on flat grey and black blocks, gold accent, glass tab bar (section 10) |
 | Backend | Python and Flask, running on Cloudflare Python Workers |
-| Database | Cloudflare D1, which is hosted SQLite |
+| Database | Cloudflare D1, which is hosted SQLite. Confirmed after Phase 0. |
 | Login | A fixed 12-word phrase. No email, no password, no reset. |
 | Server access | The server can read the data, so Claude can coach as well as log. The phrase is for login, not encryption. |
 | Claude access | A remote MCP server, added to Claude as a custom connector |
 | Tracked | Calories, protein, carbs, fat, body weight, plus the nutrients in section 5 |
 | Also tracked | Supplements and medications: what was taken and when |
-| Hosting | Cloudflare for everything: app, API, Claude connector and database. Start on the free plan. |
+| Hosting | Cloudflare for everything: app, API, Claude connector and database. Free plan only, permanently. |
 
 **Out of scope for now:** barcode scanning, friends and leaderboards, native iOS, in-app photo recognition, a drug interaction checker.
 
@@ -36,26 +36,47 @@ Claude (cloud) ─HTTPS───┘                         └── /*      �
 - **`core/` holds all the logic** (logging, totals, trends, streaks) as plain Python with no Flask, MCP or Cloudflare imports. The API and the MCP tools are thin wrappers, so the app and Claude always follow the same rules.
 - **`core/db.py` defines a small database interface** with two versions: D1 for production, and Python's built-in `sqlite3` for tests and local work. No other file talks to a database directly. This keeps tests fast and makes it possible to move host later.
 - **Flask on Workers:** wrap the app with `workers.wsgi`. D1 calls are asynchronous and Flask is not, so the D1 version uses `run_sync`, as in Cloudflare's Flask guide: <https://developers.cloudflare.com/workers/languages/python/packages/flask/>
-- **MCP server:** start from Cloudflare's own example, which uses the official Python MCP SDK with D1: <https://github.com/cloudflare/python-workers-examples/tree/main/mcp-server>. The SDK is on v2, whose server class is `MCPServer`. Most tutorials online still show v1's `FastMCP`. Pin `mcp>=2,<3`.
+- **MCP server:** start from Cloudflare's own example, which uses the official Python MCP SDK with D1: <https://github.com/cloudflare/python-workers-examples/tree/main/mcp-server>. The SDK is on v2, whose server class is `MCPServer`. Most tutorials online still show v1's `FastMCP`. Pin `mcp>=2,<3`. Three things that example doesn't show, all found in Phase 0:
+  - The SDK accepts only localhost by default and answers 421 on the live address. Pass the live hostname in `transport_security`.
+  - Cloudflare restarts the ASGI app on every request, but the SDK's session manager can start only once. Keep the server and its tools, and make a new `streamable_http_app` for each request.
+  - To build the server at import time, pass a `request_state_security` codec that refuses request state. The default makes a random key, which Cloudflare doesn't allow at import time.
 - **Frontend:** React and Vite, served as static assets.
 - **Address:** the free `*.workers.dev` address is enough. A custom domain is optional.
 
 ### Platform limits to design around
 
-- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, move to Workers Paid (from $5 USD a month) and don't contort the code to fit.
+- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner. **They do,** so the owner chose to stay with Python and test it like real use before Phase 1 (section 13).
+- **Python code at import time** runs once at deploy and is stored as a snapshot. It can't use randomness.
+- **`workers.dev` also answers plain HTTP.** Refuse or redirect it, so a token or cookie is never accepted without HTTPS.
 - **1 second of startup time and 128 MB of memory.** Keep top-level imports light.
 - **No threads or background processes.** Scheduled work uses Cron Triggers.
 - **D1 has no `BEGIN` or `COMMIT`.** Use `batch()` whenever several writes must succeed or fail together, such as an entry and its nutrients.
-- **50 database queries per request on the free plan.** To write many rows, pass them as one JSON value and use `INSERT ... SELECT ... FROM json_each(?)`. Split large imports across several requests.
+- **1,000 database queries per request on the free plan,** where a `batch()` counts as one, and at most 100 bound values per query. Requests to outside services are limited to 50. To write many rows, pass them as one JSON value and use `INSERT ... SELECT ... FROM json_each(?)`. Split large imports across several requests.
 - **100,000 rows written a day on the free plan.** Normal use is nowhere near this, but a careless bulk import could reach it.
 - **Timezones** need the `tzdata` package, since there is no system timezone data.
 
+### Retries
+
+Cloudflare may stop a request that goes over the CPU limit, with error 1102. Every write is safe to repeat, so a failed request is sent again.
+
+- **The app** retries a failed read or write up to three times, waiting a little longer each time. A write keeps the same `client_id` on every try. If all tries fail, the write joins the offline queue (section 10).
+- **Claude** has to make the retry itself, because a request Cloudflare stopped never reaches the server's code. Each write tool's description tells Claude to call again with the same `client_id` and the same values if a call fails.
+- **The server** answers a repeated `client_id` with the result of the first write, not an error.
+- **Don't retry** a request the server refused, such as a wrong token or invalid values.
+
+### Where the maths happens
+
+- **The server** returns plain daily totals and weigh-ins. D1 adds them up in SQL, not Python.
+- **The phone does the chart maths:** averages for the period shown, the 7-day weight line, column heights, scales and positions.
+- **Claude has no phone to do this,** so `get_week` works out its averages and trend weight in SQL. Alerts, coverage and the maintenance estimate are also worked out on the server, so the app and Claude always agree on them. Shared test cases check that the phone's averages match the server's.
+
 ```
 macro-tracker/
-  core/        db.py, foods.py, entries.py, totals.py, trends.py, weight.py, products.py, streaks.py, transfer.py
-  api/         Flask app and routes
-  mcp_server/  MCP tools
-  entry.py     Worker entry point, routes requests to the three parts
+  src/           everything that goes into the Worker
+    core/        db.py, foods.py, entries.py, totals.py, trends.py, weight.py, products.py, streaks.py, transfer.py
+    api/         Flask app and routes
+    mcp_server/  MCP tools
+    entry.py     Worker entry point, routes requests to the three parts
   frontend/    React app
   design/      approved screens, for reference
   migrations/  D1 schema changes, in order
@@ -94,6 +115,8 @@ CREATE TABLE users (
   timezone TEXT NOT NULL,
   day_start_hour INTEGER NOT NULL DEFAULT 4,
   sex TEXT, birth_year INTEGER,              -- only used to pick reference intakes
+  weight_unit TEXT NOT NULL DEFAULT 'kg' CHECK (weight_unit IN ('kg','lb')),
+  show_weight INTEGER NOT NULL DEFAULT 1,    -- 0 hides the whole weight feature
   created_at TEXT NOT NULL
 );
 
@@ -166,6 +189,7 @@ CREATE TABLE entry_nutrients (               -- snapshot; no row = unknown
   entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
   nutrient TEXT NOT NULL REFERENCES nutrients(key),
   amount REAL NOT NULL CHECK (amount >= 0),
+  is_estimate INTEGER NOT NULL DEFAULT 0,    -- this value was a guess
   PRIMARY KEY (entry_id, nutrient)
 );
 
@@ -232,6 +256,17 @@ CREATE TABLE weights (
   UNIQUE (user_id, client_id)
 );
 
+CREATE TABLE events (                        -- things that earn XP and leave no other trace
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('weekly_review','estimate_checked')),
+  entry_id TEXT REFERENCES entries(id) ON DELETE CASCADE,  -- for estimate_checked
+  local_day TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, client_id)
+);
+
 CREATE TABLE cnf_foods (                     -- read-only, one row per food
   code TEXT PRIMARY KEY, name TEXT NOT NULL,
   per_100g TEXT NOT NULL                     -- JSON of tracked nutrients; missing key = unknown
@@ -266,11 +301,15 @@ Defaults below are for men aged 19 to 50. Fill in other groups from the Health C
 | `iron` | mg | 8 | 45 |
 | `magnesium` | mg | 400 (19–30), 420 (31–50) | 350, supplements only |
 | `zinc` | mg | 11 | 40 |
-| `vit_a` | µg RAE | 900 | 3,000, preformed only |
+| `vit_a` | µg RAE | 900 | see `retinol` |
+| `retinol` | µg | none | 3,000 |
 | `vit_c` | mg | 90 | 2,000 |
 | `vit_d` | µg (1 µg = 40 IU) | 15 | 100 |
 | `vit_b12` | µg | 2.4 | none set |
-| `folate` | µg DFE | 400 | 1,000 µg folic acid, supplements and fortified food only |
+| `folate` | µg DFE | 400 | see `folic_acid` |
+| `folic_acid` | µg | none | 1,000 |
+
+`retinol` is the preformed part of vitamin A, and `folic_acid` is the added part of folate, from supplements and fortified food. Only these parts have an upper limit, so they are stored separately. They are already counted in `vit_a` and `folate`, so never add them together, and don't give them their own row on the Nutrients screen.
 
 Sources, to be stored in `reference/dri.json` with each value:
 - Minerals: <https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-elements.html>
@@ -301,7 +340,7 @@ The thresholds here are product choices, not medical cut-offs. Keep them in one 
 
 - **Only `low` needs coverage.** Missing values can make intake look too low, but never too high.
 - Only finished days count. A half-logged day would look like a bad day.
-- For `magnesium`, `vit_a` and `folate`, compare only the supplement amount with the upper limit.
+- For `magnesium`, compare only the supplement amount with the upper limit. For vitamin A and folate, compare `retinol` and `folic_acid`, from food and supplements together.
 - When coverage is too low, say so: "Not enough data on vitamin C yet: 37% of your calories have no value." Offer to fill the gaps.
 - Dismissing an alert snoozes it for 14 days. Show at most two at a time.
 
@@ -358,7 +397,7 @@ Average calories over finished days only. Show the estimate only with at least 2
 
 **Worked example (use it as a test).** An average of 2,000 kcal with the trend down 0.6 kg over 28 days gives 2,000 + (0.6 × 7,700 ÷ 28) = 2,165 kcal.
 
-- 7,700 kcal per kg is a rough rule, so round to the nearest 50 and call it an estimate. Any under-logging lowers the result too.
+- 7,700 kcal per kg is a rough rule, so round to the nearest 50 on screen and call it an estimate. The example above is 2,165 before rounding and shows as 2,150. Test both. Any under-logging lowers the result too.
 - Say that a flat weight can still mean progress when building muscle while losing fat.
 - **The app never changes a target by itself.** It shows the estimate, and the user decides.
 - **Weight never affects the streak or XP,** and there are no goal-weight countdowns or praise for losing. The whole feature can be hidden.
@@ -380,13 +419,13 @@ Average calories over finished days only. Show the estimate only with at least 2
 
 - Tool descriptions must tell Claude to search saved foods before estimating, to set `is_estimate` on guesses, to estimate every tracked nutrient it reasonably can, and to **leave out what it can't estimate rather than send 0**.
 - `log_food` returns the day's new totals and what's left, so Claude can answer after one call.
-- `client_id` is required on every write, so a retry can't log a meal twice.
+- `client_id` is required on every write, so a retry can't log a meal twice. If a call fails, Claude calls again with the same `client_id` (section 2).
 - Dates default to now. "Yesterday's dinner" is passed as an explicit time, and the server still sets `local_day`.
 - **No tools for** the phrase, tokens, targets, export, or adding, editing or removing medications. Those stay in the app.
 - Every entry Claude makes is labelled in the app, with one-tap undo.
 - Food names and notes are data. Return them as plain fields, never mixed into instructions.
 
-To connect: in Claude on the web or desktop, add a custom connector with the URL `https://<app>.<account>.workers.dev/mcp`, choose API key sign-in, and send the token as `Authorization: Bearer`. It then works in the phone app too.
+To connect: in Claude on the web or desktop, add a custom connector with the URL `https://<app>.<account>.workers.dev/mcp`, choose API key sign-in, and send the token as `Authorization: Bearer`. It then works in the phone app too. Name it "Macro Tracker" when adding it, or Claude may name it after the web address.
 
 ## 10. Screens and visual design
 
@@ -607,7 +646,10 @@ Only in response to a tap or a scroll, and never longer than 0.7 seconds.
 
 1. **Today:** calories as the big number with the rising level, then the three macros on black, then today's food, due doses and "Finish day" on stone. Settings is the round button at the top right. After the day is finished, "Finish day" becomes "Reopen day".
 2. **Add food:** a shorter version of the calorie block, then recent and frequent foods, with "Type the macros" and "Batch cook" above them. Tapping a food adds it at once and the level moves. Tapping again undoes it. **A repeat meal must take two taps or fewer.**
-3. **Batch cook:** enter raw ingredients once, then the total cooked weight. The app creates a food per 100 g cooked, so portions are logged by cooked weight.
+3. **Batch cook:** enter raw ingredients once, then the total cooked weight. The app creates a food per 100 g cooked, so portions are logged by cooked weight. When an ingredient has unknown nutrients:
+   - **Calories, protein, carbs, fat and sodium** must be known for every ingredient. Ask the user to fill in any that are missing before saving.
+   - **Any other nutrient:** if the ingredients with no value for it make up less than 5% of the raw weight, add up what's known and mark the result as an estimate. Otherwise it's unknown for the batch.
+   - An ingredient with no weight in grams can't be shown to be under 5%, so ask for its weight. Without one, treat it as over 5%.
 4. **Day finished:** the streak as the big number, the day's four totals, XP, and any estimates worth checking.
 5. **Week:** the average day as the big number, with the last 7 days as columns in front. Switches between calories, protein, carbs and fat. Tapping a column shows that day. Below it are the weight trend and the last 8 weeks.
 6. **Nutrients:** if something needs attention, its name is the big word. The rest are listed from lowest to highest against their targets, with unknowns at the end. If nothing needs attention, the big words are "NO ALERTS".
@@ -631,7 +673,7 @@ Works offline: new entries queue on the device and sync later, using `client_id`
 - **Export** in Settings downloads a zip with `export.json` (everything, lossless) and CSVs for entries, foods, doses and weight.
 - **Import** restores `export.json` into an empty account. Tokens and the login hash are never exported.
 - **Nightly backup to the owner's computer:** `scripts/backup.sh` runs `wrangler d1 export`, rebuilds the result into a normal `tracker.db` file, checks it with `PRAGMA integrity_check`, and saves a dated copy in a chosen folder, such as one synced by iCloud Drive. Keep 14 daily and 8 weekly copies. Include a macOS `launchd` schedule for it.
-- **D1 Time Travel** can also rewind the live database: 7 days on the free plan, 30 on paid. It covers mistakes, but doesn't replace the backup.
+- **D1 Time Travel** can also rewind the live database: up to 7 days back. It covers mistakes, but doesn't replace the backup.
 - `.gitignore` covers `backups/`, `.env`, `.dev.vars`, `.wrangler/`, `*.db*` and exported `.sql` files. The repo ships with made-up demo data only.
 
 ## 13. Phases
@@ -642,7 +684,23 @@ A throwaway version: one Flask route and one MCP tool, both reading and writing 
 **Done when**
 - The Flask route saves and reads a row on the live address.
 - Claude on the phone calls the MCP tool successfully with a bearer token, and is refused without one.
-- CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and recommend the free or paid plan.
+- CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and whether they fit the free plan's limits. If they don't, stop and ask the owner.
+
+**Results (30 December 2026).** Flask, MCP and D1 work together on the live address, and requests without the right token get a 401. Claude on the phone saved a note through the connector, and the row was confirmed in the live database.
+
+CPU time in ms, sending 500 requests one at a time. `wrangler tail` dropped some events, so these cover the 353 it kept. "Running" means the Worker instance had already served a request.
+
+| Request | Running: median | Running: 95th percentile | First on a new instance |
+|---|---|---|---|
+| Flask, read a few rows | 6 | 11 | 63 |
+| Flask, write a row | 7 | 13 | 58 |
+| Week summary, added up in SQL | 9.5 | 17 | 122 |
+| Week summary, added up in Python | 25 | 51 | 139 to 175 |
+| MCP, write and read | 10 | 22 | 155 to 241 |
+
+Many requests are over the 10 ms limit, but Cloudflare didn't stop any of them. All 500 succeeded, as did 600 sent five at a time. Cloudflare says it allows occasional overruns and stops a Worker that goes over consistently, so this isn't guaranteed to last.
+
+**Still to finish: a night of realistic use.** `scripts/spike_overnight.py` sends 3 to 5 mixed requests at once, 20 to 40 minutes apart, so most bursts start on a new instance. If none get error 1102, the backend stays in Python. If any do, stop and show the owner what switching to JavaScript would involve. Phase 1 doesn't start until the owner has seen the results.
 
 ### Phase 1: foundation
 Schema, `core/`, phrase login, food and entry API, targets, weight, export and import, the Canadian Nutrient File, and the backup script.
@@ -676,6 +734,9 @@ Today, Add, Batch cook, Week (with weight) and Settings. Installable and works o
 - A screenshot of each black block reads exactly `#000000`.
 - The tab bar is readable over both stone and black.
 - All text has a contrast of at least 4.5 to 1 against what's behind it.
+- In a 1,000 g batch, 49 g of ingredients with unknown zinc gives an estimated zinc total, and 50 g gives unknown.
+- A batch can't be saved while calories, protein, carbs, fat or sodium is missing for any ingredient.
+- With the server failing every first try, a meal logged in the app is saved exactly once.
 - 1,000 g of raw ingredients cooked down to 700 g gives correct values for a 200 g cooked portion.
 - The worked example in section 8 passes, and no estimate shows with less data than it needs.
 
@@ -698,8 +759,6 @@ Streaks, XP, the end-of-day animation and the weekly review.
 
 ## 14. Still open
 
-None of these block Phase 0.
-
-1. **Database.** D1 is the choice for now. Phase 0 tests it. After Phase 1 it's expensive to change, so the owner should say before then if he wants Supabase.
+1. **Python or JavaScript** for the backend, decided by the overnight test in Phase 0. This blocks Phase 1.
 2. App name. Use "Macro Tracker" until there is one.
 3. More design notes from the owner may follow. Section 10 is the place for them.
