@@ -12,16 +12,21 @@ A personal nutrition tracker: a phone web app, a Flask API and an MCP server, al
 - If the spec is wrong or can't be built as written, say so and suggest a fix. Don't work around it quietly.
 - When a decision changes, update SPEC.md in the same commit.
 - Commit in small steps with clear messages.
+- Commit with the owner's GitHub no-reply email, never a personal address.
 
 ## Ask first
 
-- Anything that costs money, including moving to the paid Cloudflare plan
 - Adding a dependency that SPEC.md doesn't mention
 - Deleting or migrating data in the live database
 - Anything that needs a login. The owner signs in to Cloudflare himself.
+- Any missing Cloudflare permission. Stop and ask, don't look for a way around it.
+- Any free plan limit that isn't enough. Stop and ask before redesigning around it.
 
 ## Never
 
+- Add a card, upgrade a plan or buy anything. This project stays on Cloudflare's free plan permanently.
+- Run the Cloudflare login without `--scopes`. The owner signs in with limited permissions and no billing access:
+  `uv run pywrangler login --scopes account:read user:read workers:write workers_scripts:write workers_tail:read d1:write`
 - Commit secrets, tokens, phrases, database files or real food, weight or medication data. This repo is public.
 - Log a phrase, a token or a request's authorization header.
 - Treat an unknown nutrient as zero.

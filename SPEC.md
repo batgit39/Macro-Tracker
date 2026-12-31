@@ -19,7 +19,7 @@ This file is meant for a public repo, so it contains no personal targets, medica
 | Claude access | A remote MCP server, added to Claude as a custom connector |
 | Tracked | Calories, protein, carbs, fat, body weight, plus the nutrients in section 5 |
 | Also tracked | Supplements and medications: what was taken and when |
-| Hosting | Cloudflare for everything: app, API, Claude connector and database. Start on the free plan. |
+| Hosting | Cloudflare for everything: app, API, Claude connector and database. Free plan only, permanently. |
 
 **Out of scope for now:** barcode scanning, friends and leaderboards, native iOS, in-app photo recognition, a drug interaction checker.
 
@@ -42,7 +42,7 @@ Claude (cloud) ─HTTPS───┘                         └── /*      �
 
 ### Platform limits to design around
 
-- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, move to Workers Paid (from $5 USD a month) and don't contort the code to fit.
+- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner.
 - **1 second of startup time and 128 MB of memory.** Keep top-level imports light.
 - **No threads or background processes.** Scheduled work uses Cron Triggers.
 - **D1 has no `BEGIN` or `COMMIT`.** Use `batch()` whenever several writes must succeed or fail together, such as an entry and its nutrients.
@@ -631,7 +631,7 @@ Works offline: new entries queue on the device and sync later, using `client_id`
 - **Export** in Settings downloads a zip with `export.json` (everything, lossless) and CSVs for entries, foods, doses and weight.
 - **Import** restores `export.json` into an empty account. Tokens and the login hash are never exported.
 - **Nightly backup to the owner's computer:** `scripts/backup.sh` runs `wrangler d1 export`, rebuilds the result into a normal `tracker.db` file, checks it with `PRAGMA integrity_check`, and saves a dated copy in a chosen folder, such as one synced by iCloud Drive. Keep 14 daily and 8 weekly copies. Include a macOS `launchd` schedule for it.
-- **D1 Time Travel** can also rewind the live database: 7 days on the free plan, 30 on paid. It covers mistakes, but doesn't replace the backup.
+- **D1 Time Travel** can also rewind the live database: up to 7 days back. It covers mistakes, but doesn't replace the backup.
 - `.gitignore` covers `backups/`, `.env`, `.dev.vars`, `.wrangler/`, `*.db*` and exported `.sql` files. The repo ships with made-up demo data only.
 
 ## 13. Phases
@@ -642,7 +642,7 @@ A throwaway version: one Flask route and one MCP tool, both reading and writing 
 **Done when**
 - The Flask route saves and reads a row on the live address.
 - Claude on the phone calls the MCP tool successfully with a bearer token, and is refused without one.
-- CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and recommend the free or paid plan.
+- CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and whether they fit the free plan's limits. If they don't, stop and ask the owner.
 
 ### Phase 1: foundation
 Schema, `core/`, phrase login, food and entry API, targets, weight, export and import, the Canadian Nutrient File, and the backup script.
