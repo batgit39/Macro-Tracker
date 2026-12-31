@@ -11,32 +11,60 @@ of turning that check off.
 Cloudflare's ASGI adapter starts and stops the app on every request, but the
 SDK's session manager can only be started once. So the server and its tools are
 built once and kept, and the thin HTTP app around them is made per request.
+
+The server is built at import time, so it is part of the memory snapshot that
+Cloudflare takes at deploy. The D1 binding only exists once a request arrives,
+so the tool looks it up when it runs instead of capturing it.
 """
 
 from mcp.server import MCPServer
+from mcp.server.request_state import InvalidRequestState, RequestStateSecurity
 from mcp.server.transport_security import TransportSecuritySettings
 
 MAX_NOTE_LENGTH = 500
 LOCAL_HOSTS = ["localhost:*", "127.0.0.1:*"]
 
 
-def build_server(env) -> MCPServer:
-    """Build the MCP server and its tool around this Worker's D1 binding."""
-    server = MCPServer("Macro Tracker spike")
+class _NoRequestState:
+    """Refuse all "request state", a multi-step feature this server doesn't use.
+
+    The SDK's default makes a random key for it when the server is built, and
+    Cloudflare doesn't allow randomness at import time. Refusing needs no key.
+    """
+
+    def seal(self, payload: bytes) -> str:
+        raise RuntimeError("This server doesn't use request state")
+
+    def unseal(self, token: str) -> bytes:
+        raise InvalidRequestState("This server doesn't use request state")
+
+
+# The Worker's environment, set by http_app before any tool can run. The bindings
+# are the same for every request, so sharing them is safe.
+_env = None
+
+
+def _build_server() -> MCPServer:
+    """Build the MCP server and its tool."""
+    server = MCPServer(
+        "Macro Tracker spike",
+        request_state_security=RequestStateSecurity(codec=_NoRequestState()),
+    )
 
     @server.tool()
     async def save_note(text: str) -> dict:
         """Save a short test note, then return it with the five latest notes."""
         if not 0 < len(text) <= MAX_NOTE_LENGTH:
             return {"error": f"text must be 1 to {MAX_NOTE_LENGTH} characters"}
+        db = _env.DB
         # A batch counts as one query and succeeds or fails as a whole.
-        saved, latest = await env.DB.batch(
+        saved, latest = await db.batch(
             [
-                env.DB.prepare(
+                db.prepare(
                     "INSERT INTO spike_notes (text, created_by) VALUES (?, 'claude') "
                     "RETURNING id, text, created_at"
                 ).bind(text),
-                env.DB.prepare(
+                db.prepare(
                     "SELECT id, text, created_at FROM spike_notes ORDER BY id DESC LIMIT 5"
                 ),
             ]
@@ -49,8 +77,13 @@ def build_server(env) -> MCPServer:
     return server
 
 
-def http_app(server: MCPServer, env):
+server = _build_server()
+
+
+def http_app(env):
     """Wrap the server in a fresh ASGI app, good for one request."""
+    global _env
+    _env = env
     public_host = getattr(env, "PUBLIC_HOST", None)
     hosts = LOCAL_HOSTS + ([public_host] if public_host else [])
     return server.streamable_http_app(

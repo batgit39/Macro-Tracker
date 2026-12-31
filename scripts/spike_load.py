@@ -4,10 +4,13 @@ Commands:
 
 - ``seed``     print SQL for 14 made-up days, to load with ``wrangler d1 execute``
 - ``check``    run the pass/fail checks against a running Worker
-- ``load``     send requests of each kind, one lane per kind, all lanes at once
+- ``load``     send requests of each kind, one at a time and in turn, and save
+  whether each was the first on its Worker instance. One at a time matters:
+  parallel requests start extra instances, and Cloudflare drops tail events
+  when there are more than a few a second
 - ``collect``  read ``wrangler tail --format json`` on stdin and keep only the
   path, outcome and timings, so no header is ever written to disk
-- ``report``   summarise what ``collect`` saved
+- ``report``   join what ``load`` and ``collect`` saved, and summarise CPU time
 
 The token is read from ``.dev.vars``. It is never printed.
 
@@ -23,7 +26,6 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -72,8 +74,17 @@ def read_token() -> str:
     sys.exit("SPIKE_TOKEN is missing from .dev.vars")
 
 
+# Headers of the latest response, so ``load`` can read the instance counter.
+last_headers = {}
+
+
 def send(url: str, token: str | None, body: dict | None = None, headers: dict | None = None):
-    """Send one request. Return the status and the response text."""
+    """Send one request. Return the status and the response text.
+
+    The token is refused over plain HTTP, except to this machine.
+    """
+    if token and urlsplit(url).scheme != "https" and urlsplit(url).hostname != "localhost":
+        sys.exit("Refusing to send the token without HTTPS")
     all_headers = {"User-Agent": "macro-tracker-spike/0", **(headers or {})}
     if token:
         all_headers["Authorization"] = f"Bearer {token}"
@@ -84,9 +95,13 @@ def send(url: str, token: str | None, body: dict | None = None, headers: dict | 
     request = urllib.request.Request(url, data=data, headers=all_headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
+            last_headers.clear()
+            last_headers.update({k.lower(): v for k, v in response.headers.items()})
             return response.status, response.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode(errors="replace")
+    except OSError as error:  # no connection, so there is no status to report
+        return 0, str(error)
 
 
 def mcp(url: str, token: str | None, method: str, params: dict):
@@ -167,8 +182,8 @@ def _close(left: str, right: str) -> bool:
     return same(json.loads(left), json.loads(right))
 
 
-def load(base: str, count: int) -> None:
-    """Send ``count`` requests of each kind. Each kind runs in its own lane."""
+def load(base: str, count: int, out: Path) -> None:
+    """Send ``count`` requests of each kind, one at a time, taking turns."""
     token = read_token()
     notes, week = f"{base}/api/spike/notes", f"{base}/api/spike/week?end={LAST_DAY}"
     kinds = {
@@ -178,15 +193,21 @@ def load(base: str, count: int) -> None:
         "week_rows": lambda n: send(f"{week}&mode=rows&kind=week_rows&n={n}", token),
         "mcp": lambda n: save_note(f"{base}/mcp?kind=mcp&n={n}", token, f"load {n}"),
     }
-
-    def lane(kind: str) -> str:
-        started = time.monotonic()
-        statuses = Counter(kinds[kind](n)[0] for n in range(count))
-        return f"{kind:10} {dict(statuses)}  {time.monotonic() - started:.0f} s"
-
-    with ThreadPoolExecutor(len(kinds)) as pool:
-        for line in pool.map(lane, kinds):
-            print(line)
+    order, statuses, started = list(kinds), defaultdict(Counter), time.monotonic()
+    with out.open("w") as file:
+        for n in range(count):
+            # Start each round at a different kind, so no kind is always first.
+            for step in range(len(order)):
+                kind = order[(n + step) % len(order)]
+                last_headers.clear()
+                status, _ = kinds[kind](n)
+                statuses[kind][status] += 1
+                served = last_headers.get("x-spike-served")
+                file.write(json.dumps({"kind": kind, "n": str(n), "status": status,
+                                       "served": int(served) if served else None}) + "\n")
+    for kind, counts in statuses.items():
+        print(f"{kind:10} {dict(counts)}")
+    print(f"{time.monotonic() - started:.0f} s")
 
 
 def collect(out: Path) -> None:
@@ -217,24 +238,29 @@ def collect(out: Path) -> None:
             file.flush()
 
 
-def report(path: Path) -> None:
-    """Print CPU time per kind, and every request that didn't end normally."""
-    kinds = defaultdict(list)
-    for line in path.read_text().splitlines():
+def report(sent_path: Path, tail_path: Path) -> None:
+    """Print CPU time per kind, split into new and already running instances."""
+    tail = {}
+    for line in tail_path.read_text().splitlines():
         event = json.loads(line)
-        if event["kind"]:
-            kinds[event["kind"]].append(event)
-    print(f"{'kind':10} {'count':>5} {'median':>7} {'p95':>6} {'max':>6} {'>10ms':>6}  outcomes")
-    for kind, events in sorted(kinds.items()):
-        cpu = sorted(e["cpu_ms"] for e in events if e["cpu_ms"] is not None)
-        outcomes = dict(Counter(e["outcome"] for e in events))
-        if len(cpu) < 2:
-            print(f"{kind:10} {len(events):5}  no CPU times  {outcomes}")
+        tail[event["kind"], event["n"]] = event
+    groups, missing = defaultdict(list), 0
+    for line in sent_path.read_text().splitlines():
+        sent = json.loads(line)
+        event = tail.get((sent["kind"], sent["n"]))
+        if event is None or event["cpu_ms"] is None:
+            missing += 1
             continue
-        p95 = statistics.quantiles(cpu, n=20, method="inclusive")[-1]
-        over = sum(value > 10 for value in cpu)
-        print(f"{kind:10} {len(events):5} {statistics.median(cpu):7.1f} {p95:6.1f} "
-              f"{cpu[-1]:6.1f} {over:6}  {outcomes}")
+        groups[sent["kind"], "new" if sent["served"] == 1 else "running"].append(event)
+    print(f"{'kind':10} {'instance':8} {'count':>5} {'median':>7} {'p95':>6} {'max':>6} "
+          f"{'>10ms':>6}  outcomes")
+    for (kind, instance), events in sorted(groups.items()):
+        cpu = sorted(event["cpu_ms"] for event in events)
+        p95 = statistics.quantiles(cpu, n=20, method="inclusive")[-1] if len(cpu) > 1 else cpu[0]
+        print(f"{kind:10} {instance:8} {len(cpu):5} {statistics.median(cpu):7.1f} {p95:6.1f} "
+              f"{cpu[-1]:6.1f} {sum(value > 10 for value in cpu):6}  "
+              f"{dict(Counter(event['outcome'] for event in events))}")
+    print(f"sent but not in the tail: {missing}")
 
 
 def main() -> None:
@@ -245,20 +271,23 @@ def main() -> None:
     commands.add_parser("check").add_argument("base")
     load_parser = commands.add_parser("load")
     load_parser.add_argument("base")
-    load_parser.add_argument("--count", type=int, default=120)
-    for name in ("collect", "report"):
-        commands.add_parser(name).add_argument("file", type=Path)
+    load_parser.add_argument("out", type=Path)
+    load_parser.add_argument("--count", type=int, default=100)
+    commands.add_parser("collect").add_argument("file", type=Path)
+    report_parser = commands.add_parser("report")
+    report_parser.add_argument("sent", type=Path)
+    report_parser.add_argument("tail", type=Path)
     args = parser.parse_args()
     if args.command == "seed":
         seed()
     elif args.command == "check":
         check(args.base.rstrip("/"))
     elif args.command == "load":
-        load(args.base.rstrip("/"), args.count)
+        load(args.base.rstrip("/"), args.count, args.out)
     elif args.command == "collect":
         collect(args.file)
     else:
-        report(args.file)
+        report(args.sent, args.tail)
 
 
 if __name__ == "__main__":

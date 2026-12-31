@@ -23,11 +23,11 @@ from urllib.parse import urlsplit
 from workers import Response, WorkerEntrypoint, asgi, wsgi
 
 from spike_api import app as flask_app
-from spike_mcp import build_server, http_app
+from spike_mcp import http_app
 
-# Built on the first MCP request, because it needs the environment, then kept
-# for as long as Cloudflare keeps this Worker instance alive.
-_mcp_server = None
+# How many requests this Worker instance has served. The first one on a new
+# instance costs more, so the load script needs to tell them apart.
+_served = 0
 
 
 def _is_authorized(header: str | None, token: str | None) -> bool:
@@ -40,12 +40,18 @@ def _is_authorized(header: str | None, token: str | None) -> bool:
     )
 
 
+def _counted(response):
+    """Add this instance's request count to the response, for measuring only."""
+    global _served
+    _served += 1
+    response.headers.set("X-Spike-Served", str(_served))
+    return response
+
+
 class Default(WorkerEntrypoint):
     """Check the token, then route the request by its path."""
 
     async def fetch(self, request):
-        global _mcp_server
-
         token = getattr(self.env, "SPIKE_TOKEN", None)
         if not _is_authorized(request.headers.get("authorization"), token):
             return Response.json({"error": "unauthorized"}, status=401)
@@ -55,11 +61,9 @@ class Default(WorkerEntrypoint):
             # The server is stateless, so there is no stream for GET to open.
             if request.method != "POST":
                 return Response("Method not allowed", status=405, headers={"Allow": "POST"})
-            if _mcp_server is None:
-                _mcp_server = build_server(self.env)
-            return await asgi.fetch(http_app(_mcp_server, self.env), request, self.env)
+            return _counted(await asgi.fetch(http_app(self.env), request, self.env))
 
         if path.startswith("/api/"):
-            return await wsgi.fetch(flask_app, request, self.env)
+            return _counted(await wsgi.fetch(flask_app, request, self.env))
 
         return Response("Not found", status=404)
