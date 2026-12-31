@@ -45,7 +45,7 @@ Claude (cloud) ─HTTPS───┘                         └── /*      �
 
 ### Platform limits to design around
 
-- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner. **They do,** so the owner chose to stay with Python and test it like real use before Phase 1 (section 13).
+- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner. **They do,** but a night of realistic use had no failures, so the backend stays in Python (section 13).
 - **Python code at import time** runs once at deploy and is stored as a snapshot. It can't use randomness.
 - **`workers.dev` also answers plain HTTP.** Refuse or redirect it, so a token or cookie is never accepted without HTTPS.
 - **1 second of startup time and 128 MB of memory.** Keep top-level imports light.
@@ -700,7 +700,16 @@ CPU time in ms, sending 500 requests one at a time. `wrangler tail` dropped some
 
 Many requests are over the 10 ms limit, but Cloudflare didn't stop any of them. All 500 succeeded, as did 600 sent five at a time. Cloudflare says it allows occasional overruns and stops a Worker that goes over consistently, so this isn't guaranteed to last.
 
-**Still to finish: a night of realistic use.** `scripts/spike_overnight.py` sends 3 to 5 mixed requests at once, 20 to 40 minutes apart, so most bursts start on a new instance. If none get error 1102, the backend stays in Python. If any do, stop and show the owner what switching to JavaScript would involve. Phase 1 doesn't start until the owner has seen the results.
+**A night of realistic use (30 to 31 December 2026): no error 1102, so the backend stays in Python.** `scripts/spike_overnight.py` sent 3 to 5 mixed requests at once, 22 to 40 minutes apart. All 74 requests in 20 bursts succeeded, 36 of them on a new instance. The slowest response took 1.2 seconds. `wrangler tail` kept 67 of them:
+
+| Request | Running: median CPU ms | New instance: median CPU ms | Highest CPU ms |
+|---|---|---|---|
+| Flask, read a few rows | 12 | 57 | 118 |
+| Flask, write a row | 14 | 57 | 81 |
+| Week summary, added up in SQL | 29 | 56 | 84 |
+| MCP, write and read | 114 | 208 | 311 |
+
+Every median is over the 10 ms limit, and Cloudflare could start enforcing it at any time. With only 74 requests, a failure rate of up to about 4% could go unseen. Retries (section 2) cover occasional failures. If error 1102 starts to appear regularly, stop and show the owner what switching to JavaScript would involve.
 
 ### Phase 1: foundation
 Schema, `core/`, phrase login, food and entry API, targets, weight, export and import, the Canadian Nutrient File, and the backup script.
@@ -759,6 +768,5 @@ Streaks, XP, the end-of-day animation and the weekly review.
 
 ## 14. Still open
 
-1. **Python or JavaScript** for the backend, decided by the overnight test in Phase 0. This blocks Phase 1.
-2. App name. Use "Macro Tracker" until there is one.
-3. More design notes from the owner may follow. Section 10 is the place for them.
+1. App name. Use "Macro Tracker" until there is one.
+2. More design notes from the owner may follow. Section 10 is the place for them.
