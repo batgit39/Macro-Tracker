@@ -22,6 +22,7 @@ import json
 import random
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -74,8 +75,14 @@ def read_token() -> str:
     sys.exit("SPIKE_TOKEN is missing from .dev.vars")
 
 
-# Headers of the latest response, so ``load`` can read the instance counter.
-last_headers = {}
+# Each thread's latest response headers, so callers can read the instance counter.
+_latest = threading.local()
+
+
+def served() -> int | None:
+    """How many requests the instance had served, including this thread's latest one."""
+    value = _latest.headers.get("x-spike-served")
+    return int(value) if value else None
 
 
 def send(url: str, token: str | None, body: dict | None = None, headers: dict | None = None):
@@ -85,6 +92,7 @@ def send(url: str, token: str | None, body: dict | None = None, headers: dict | 
     """
     if token and urlsplit(url).scheme != "https" and urlsplit(url).hostname != "localhost":
         sys.exit("Refusing to send the token without HTTPS")
+    _latest.headers = {}
     all_headers = {"User-Agent": "macro-tracker-spike/0", **(headers or {})}
     if token:
         all_headers["Authorization"] = f"Bearer {token}"
@@ -95,8 +103,7 @@ def send(url: str, token: str | None, body: dict | None = None, headers: dict | 
     request = urllib.request.Request(url, data=data, headers=all_headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            last_headers.clear()
-            last_headers.update({k.lower(): v for k, v in response.headers.items()})
+            _latest.headers = {k.lower(): v for k, v in response.headers.items()}
             return response.status, response.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode(errors="replace")
@@ -199,12 +206,10 @@ def load(base: str, count: int, out: Path) -> None:
             # Start each round at a different kind, so no kind is always first.
             for step in range(len(order)):
                 kind = order[(n + step) % len(order)]
-                last_headers.clear()
                 status, _ = kinds[kind](n)
                 statuses[kind][status] += 1
-                served = last_headers.get("x-spike-served")
                 file.write(json.dumps({"kind": kind, "n": str(n), "status": status,
-                                       "served": int(served) if served else None}) + "\n")
+                                       "served": served()}) + "\n")
     for kind, counts in statuses.items():
         print(f"{kind:10} {dict(counts)}")
     print(f"{time.monotonic() - started:.0f} s")
