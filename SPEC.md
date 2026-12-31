@@ -392,7 +392,7 @@ Average calories over finished days only. Show the estimate only with at least 2
 - Every entry Claude makes is labelled in the app, with one-tap undo.
 - Food names and notes are data. Return them as plain fields, never mixed into instructions.
 
-To connect: in Claude on the web or desktop, add a custom connector with the URL `https://<app>.<account>.workers.dev/mcp`, choose API key sign-in, and send the token as `Authorization: Bearer`. It then works in the phone app too.
+To connect: in Claude on the web or desktop, add a custom connector with the URL `https://<app>.<account>.workers.dev/mcp`, choose API key sign-in, and send the token as `Authorization: Bearer`. It then works in the phone app too. Name it "Macro Tracker" when adding it, or Claude may name it after the web address.
 
 ## 10. Screens and visual design
 
@@ -650,7 +650,7 @@ A throwaway version: one Flask route and one MCP tool, both reading and writing 
 - Claude on the phone calls the MCP tool successfully with a bearer token, and is refused without one.
 - CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and whether they fit the free plan's limits. If they don't, stop and ask the owner.
 
-**Results so far (30 December 2026).** Flask, MCP and D1 work together on the live address, and requests without the right token get a 401. The test from Claude on the phone is still to do.
+**Results (30 December 2026).** Flask, MCP and D1 work together on the live address, and requests without the right token get a 401. Claude on the phone saved a note through the connector, and the row was confirmed in the live database.
 
 CPU time in ms, sending 500 requests one at a time. `wrangler tail` dropped some events, so these cover the 353 it kept. "Running" means the Worker instance had already served a request.
 

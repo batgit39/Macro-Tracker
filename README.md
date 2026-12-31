@@ -12,11 +12,11 @@ These are the approved designs, showing made-up data. The app itself isn't built
 
 ## Status
 
-**Phase 0 of 5: proving the hosting.** The code here is a throwaway test that runs Flask, an MCP server and a D1 database in one Cloudflare Worker. It saves test notes and summarises made-up data. You can't track food with it yet.
+**Phase 0, the hosting test, is finished.** The code here is a throwaway test that runs Flask, an MCP server and a D1 database in one Cloudflare Worker. It saves test notes and summarises made-up data. You can't track food with it yet.
 
 | Phase | What it adds |
 |---|---|
-| 0 | Hosting test (in progress) |
+| 0 | Hosting test (done) |
 | 1 | Database, login, food and entry API, export and backup |
 | 2 | Claude connector |
 | 3 | Phone app |
