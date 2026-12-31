@@ -45,4 +45,12 @@ The approved screens are in `design/`. The files in `design/source/` need a runt
 
 ## Commands
 
-Fill this in as the project grows: local dev, tests, deploy, backup.
+Phase 0 only. Update these as the project grows.
+
+- Install: `npm install && uv sync`
+- Local database: `uv run pywrangler d1 migrations apply macro-tracker-spike --local`
+- Local dev: `uv run pywrangler dev` (needs `SPIKE_TOKEN` in `.dev.vars`)
+- Checks: `python3 scripts/spike_load.py check http://localhost:8787`
+- Deploy: `uv run pywrangler deploy`
+- Secrets on the live Worker: `SPIKE_TOKEN`, and `PUBLIC_HOST` (the live hostname, without `https://`)
+- Backup: arrives in Phase 1

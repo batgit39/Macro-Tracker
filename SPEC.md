@@ -36,26 +36,32 @@ Claude (cloud) ─HTTPS───┘                         └── /*      �
 - **`core/` holds all the logic** (logging, totals, trends, streaks) as plain Python with no Flask, MCP or Cloudflare imports. The API and the MCP tools are thin wrappers, so the app and Claude always follow the same rules.
 - **`core/db.py` defines a small database interface** with two versions: D1 for production, and Python's built-in `sqlite3` for tests and local work. No other file talks to a database directly. This keeps tests fast and makes it possible to move host later.
 - **Flask on Workers:** wrap the app with `workers.wsgi`. D1 calls are asynchronous and Flask is not, so the D1 version uses `run_sync`, as in Cloudflare's Flask guide: <https://developers.cloudflare.com/workers/languages/python/packages/flask/>
-- **MCP server:** start from Cloudflare's own example, which uses the official Python MCP SDK with D1: <https://github.com/cloudflare/python-workers-examples/tree/main/mcp-server>. The SDK is on v2, whose server class is `MCPServer`. Most tutorials online still show v1's `FastMCP`. Pin `mcp>=2,<3`.
+- **MCP server:** start from Cloudflare's own example, which uses the official Python MCP SDK with D1: <https://github.com/cloudflare/python-workers-examples/tree/main/mcp-server>. The SDK is on v2, whose server class is `MCPServer`. Most tutorials online still show v1's `FastMCP`. Pin `mcp>=2,<3`. Three things that example doesn't show, all found in Phase 0:
+  - The SDK accepts only localhost by default and answers 421 on the live address. Pass the live hostname in `transport_security`.
+  - Cloudflare restarts the ASGI app on every request, but the SDK's session manager can start only once. Keep the server and its tools, and make a new `streamable_http_app` for each request.
+  - To build the server at import time, pass a `request_state_security` codec that refuses request state. The default makes a random key, which Cloudflare doesn't allow at import time.
 - **Frontend:** React and Vite, served as static assets.
 - **Address:** the free `*.workers.dev` address is enough. A custom domain is optional.
 
 ### Platform limits to design around
 
-- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner.
+- **10 ms of CPU time per request on the free plan.** Waiting on the database doesn't count. Phase 0 measures this. If normal requests go over, stop and ask the owner. **They do:** see the Phase 0 results in section 13.
+- **Python code at import time** runs once at deploy and is stored as a snapshot. It can't use randomness.
+- **`workers.dev` also answers plain HTTP.** Refuse or redirect it, so a token or cookie is never accepted without HTTPS.
 - **1 second of startup time and 128 MB of memory.** Keep top-level imports light.
 - **No threads or background processes.** Scheduled work uses Cron Triggers.
 - **D1 has no `BEGIN` or `COMMIT`.** Use `batch()` whenever several writes must succeed or fail together, such as an entry and its nutrients.
-- **50 database queries per request on the free plan.** To write many rows, pass them as one JSON value and use `INSERT ... SELECT ... FROM json_each(?)`. Split large imports across several requests.
+- **1,000 database queries per request on the free plan,** where a `batch()` counts as one, and at most 100 bound values per query. Requests to outside services are limited to 50. To write many rows, pass them as one JSON value and use `INSERT ... SELECT ... FROM json_each(?)`. Split large imports across several requests.
 - **100,000 rows written a day on the free plan.** Normal use is nowhere near this, but a careless bulk import could reach it.
 - **Timezones** need the `tzdata` package, since there is no system timezone data.
 
 ```
 macro-tracker/
-  core/        db.py, foods.py, entries.py, totals.py, trends.py, weight.py, products.py, streaks.py, transfer.py
-  api/         Flask app and routes
-  mcp_server/  MCP tools
-  entry.py     Worker entry point, routes requests to the three parts
+  src/           everything that goes into the Worker
+    core/        db.py, foods.py, entries.py, totals.py, trends.py, weight.py, products.py, streaks.py, transfer.py
+    api/         Flask app and routes
+    mcp_server/  MCP tools
+    entry.py     Worker entry point, routes requests to the three parts
   frontend/    React app
   design/      approved screens, for reference
   migrations/  D1 schema changes, in order
@@ -643,6 +649,20 @@ A throwaway version: one Flask route and one MCP tool, both reading and writing 
 - The Flask route saves and reads a row on the live address.
 - Claude on the phone calls the MCP tool successfully with a bearer token, and is refused without one.
 - CPU time has been measured with `wrangler tail` over at least 200 requests, including a realistic week summary. Report the numbers and whether they fit the free plan's limits. If they don't, stop and ask the owner.
+
+**Results so far (30 December 2026).** Flask, MCP and D1 work together on the live address, and requests without the right token get a 401. The test from Claude on the phone is still to do.
+
+CPU time in ms, sending 500 requests one at a time. `wrangler tail` dropped some events, so these cover the 353 it kept. "Running" means the Worker instance had already served a request.
+
+| Request | Running: median | Running: 95th percentile | First on a new instance |
+|---|---|---|---|
+| Flask, read a few rows | 6 | 11 | 63 |
+| Flask, write a row | 7 | 13 | 58 |
+| Week summary, added up in SQL | 9.5 | 17 | 122 |
+| Week summary, added up in Python | 25 | 51 | 139 to 175 |
+| MCP, write and read | 10 | 22 | 155 to 241 |
+
+Many requests are over the 10 ms limit, but Cloudflare didn't stop any of them. All 500 succeeded, as did 600 sent five at a time. Cloudflare says it allows occasional overruns and stops a Worker that goes over consistently, so this isn't guaranteed to last. Totals should be added up in SQL, not Python.
 
 ### Phase 1: foundation
 Schema, `core/`, phrase login, food and entry API, targets, weight, export and import, the Canadian Nutrient File, and the backup script.
